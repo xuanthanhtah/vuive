@@ -1,0 +1,5 @@
+project_id = "xidanh"
+
+# Người chơi không có tài khoản nên không có JWT. Trọng tài tự xác thực bằng khóa riêng của từng người.
+[functions.van-bai]
+verify_jwt = false

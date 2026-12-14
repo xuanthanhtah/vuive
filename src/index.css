@@ -1,0 +1,179 @@
+@import 'tailwindcss';
+@import '@fontsource/dela-gothic-one/vietnamese.css';
+@import '@fontsource/dela-gothic-one/latin.css';
+@import '@fontsource/be-vietnam-pro/vietnamese-400.css';
+@import '@fontsource/be-vietnam-pro/latin-400.css';
+@import '@fontsource/be-vietnam-pro/vietnamese-600.css';
+@import '@fontsource/be-vietnam-pro/latin-600.css';
+
+@theme {
+  --font-sans: 'Be Vietnam Pro', system-ui, sans-serif;
+  --font-display: 'Dela Gothic One', system-ui, sans-serif;
+  --color-son: #a3201a;
+  --color-mai: #f5b82e;
+  --color-giay: #fbf1dc;
+  --color-chieu: #ecd7a4;
+  --color-la: #2f6b34;
+  --color-muc: #3a0f0a;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-son font-sans text-giay;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-mai);
+    outline-offset: 2px;
+  }
+  .bg-giay :focus-visible,
+  .chieu :focus-visible {
+    outline-color: var(--color-la);
+  }
+}
+
+@layer components {
+  .btn {
+    @apply min-h-12 cursor-pointer rounded-xl px-4 font-semibold whitespace-nowrap transition-[background-color,transform] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-mai {
+    @apply bg-mai text-muc enabled:hover:bg-[#ffcb52];
+  }
+  .btn-son {
+    @apply bg-son text-giay enabled:hover:bg-[#861712];
+  }
+  .btn-vien {
+    @apply border-2 border-son text-son enabled:hover:bg-chieu;
+  }
+  .btn-vien-sang {
+    @apply border-2 border-giay/60 text-giay enabled:hover:bg-giay/10;
+  }
+  .field {
+    @apply min-h-12 w-full rounded-xl border-2 border-muc/30 bg-white px-3 text-base text-muc placeholder:text-muc/60 aria-invalid:border-son;
+  }
+
+  /* Lưng bài kiểu bao lì xì: nền đỏ, viền và đồng tiền vàng. */
+  .li-xi {
+    border: 1px solid #8f1812;
+    background:
+      radial-gradient(circle, #a3201a 0 9%, #f5b82e 10% 24%, transparent 25%),
+      linear-gradient(#c8322a, #c8322a) center / calc(100% - 6px) calc(100% - 6px) no-repeat,
+      #f5b82e;
+  }
+
+  /* Chiếu hoa: sợi cói dệt ngang, hai đầu sọc đỏ xanh. */
+  .chieu {
+    --soc: repeating-linear-gradient(
+      90deg,
+      #c8322a 0 10px,
+      #f5b82e 10px 14px,
+      #2f6b34 14px 24px,
+      #ecd7a4 24px 28px
+    );
+    background:
+      var(--soc) top / 100% 12px no-repeat,
+      var(--soc) bottom / 100% 12px no-repeat,
+      repeating-linear-gradient(0deg, rgb(120 70 10 / 0.13) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(90deg, rgb(120 70 10 / 0.09) 0 1px, transparent 1px 22px),
+      var(--color-chieu);
+  }
+}
+
+/* Vòng đếm giờ quanh người đang tới lượt. Là thông tin, nên chạy cả khi tắt hiệu ứng. */
+@property --goc {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 360deg;
+}
+.vong-gio {
+  background: conic-gradient(var(--color-son) var(--goc), rgb(58 15 10 / 0.18) 0);
+  animation: vong-gio linear forwards;
+}
+@keyframes vong-gio {
+  from {
+    --goc: 360deg;
+  }
+  to {
+    --goc: 0deg;
+  }
+}
+
+.chia {
+  display: block;
+}
+
+/* Các hiệu ứng dưới đây chỉ chạy khi người chơi bật (mặc định theo cài đặt của máy). */
+.co-dong {
+  .chia {
+    animation: chia 320ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+  }
+  .lat {
+    animation: lat 260ms ease-out;
+  }
+  .bat {
+    animation: bat 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .phao {
+    animation: phao 2.2s linear both;
+  }
+}
+@keyframes chia {
+  from {
+    opacity: 0;
+    transform: translate(var(--bay-x, 0), var(--bay-y, 0)) rotate(-30deg) scale(0.7);
+  }
+}
+@keyframes lat {
+  from {
+    transform: rotateY(90deg);
+  }
+}
+@keyframes bat {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
+}
+@keyframes phao {
+  from {
+    transform: translate(0, 0);
+    animation-timing-function: cubic-bezier(0.1, 0.8, 0.4, 1);
+  }
+  25% {
+    transform: translate(calc(var(--x) * 0.7), var(--len)) rotate(calc(var(--xoay) * 0.3));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--x), 420px) rotate(var(--xoay));
+  }
+}
+@keyframes canh-mai {
+  from {
+    transform: translate(0, 0) rotate(0);
+  }
+  to {
+    transform: translate(var(--x), 110vh) rotate(540deg);
+  }
+}
+
+.canh-mai {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .canh-mai {
+    display: block;
+    opacity: 0.55;
+    animation: canh-mai linear infinite;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
