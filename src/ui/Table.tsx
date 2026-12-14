@@ -2,7 +2,7 @@ import { isOldEnough } from '@game/hand.ts'
 import { MAX_SEATS } from '@game/rules.ts'
 import type { TableView } from '@table/protocol.ts'
 import type { CSSProperties } from 'react'
-import { dealerOf, isReady, seatRound } from '../room/lobby.ts'
+import { dealerOf, isReady, moneyOf, seatRound } from '../room/lobby.ts'
 import type { RoomSession, RoomSnapshot } from '../room/session.ts'
 import type { Bubbles } from '../room/useRoom.ts'
 import { Avatar } from './Avatar.tsx'
@@ -12,7 +12,7 @@ import { OwnHand } from './OwnHand.tsx'
 import { QuickChat } from './QuickChat.tsx'
 import { NameTag, Seat } from './Seat.tsx'
 import { roundDelta, seatStatus, TONE } from './seatStatus.ts'
-import { handText, signed } from './text.ts'
+import { handText, shortMoney, signed } from './text.ts'
 import type { HandControl } from './useOwnHand.ts'
 
 interface TableProps {
@@ -106,6 +106,7 @@ export function Table({ snapshot, session, bubbles, hand, effects }: TableProps)
               self.id === dealerId ? 'border-son' : isReady(self, lobby) ? 'border-la' : 'border-muc/25'
             }
             turn={null}
+            money={moneyOf(view, self.id)}
             bubble={bubbles[self.id]}
           />
         )}
@@ -119,7 +120,7 @@ export function Table({ snapshot, session, bubbles, hand, effects }: TableProps)
         )}
         <div className="flex items-center gap-1.5">
           <div className="mt-1.5">
-            <NameTag name="Bạn" isDealer={self.id === dealerId} />
+            <NameTag name={hand.cards ? `Bạn ${shortMoney(moneyOf(view, self.id))}` : 'Bạn'} isDealer={self.id === dealerId} />
           </div>
           <OwnStatus snapshot={snapshot} view={view} hand={hand} />
         </div>
@@ -141,9 +142,9 @@ function OwnStatus({ snapshot, view, hand }: { snapshot: RoomSnapshot; view: Tab
   const delta = roundDelta(view, self.id)
   const bet = view.players.find((p) => p.playerId === self.id)?.bet
   const text = !hand.allOpen
-    ? 'Vuốt để nặn bài'
+    ? 'Vuốt để nặn'
     : (handText(hand.cards, view.rules) ?? 'Đang lấy bài…')
-  const tail = delta !== null ? ` ${signed(delta)}` : bet ? `, cược ${bet}` : ''
+  const tail = delta !== null ? ` ${signed(delta)}` : bet ? `, cược ${shortMoney(bet)}` : ''
   const tone = delta === null || delta === 0 ? 'thuong' : delta > 0 ? 'tot' : 'xau'
   return (
     <span className={`rounded px-1.5 text-sm font-semibold ${TONE[tone]} ${tone === 'thuong' ? 'text-muc' : ''}`}>

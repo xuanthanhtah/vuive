@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { shortMoney } from './text.ts'
 
 interface AvatarProps {
   avatar: string
@@ -8,9 +9,10 @@ interface AvatarProps {
   turn: { deadline: number; seconds: number } | null
   bubble: { phrase: string; key: number } | undefined
   faded?: boolean
+  money: number
 }
 
-export function Avatar({ avatar, border, turn, bubble, faded = false }: AvatarProps) {
+export function Avatar({ avatar, border, turn, bubble, faded = false, money }: AvatarProps) {
   return (
     <span className="relative block">
       {turn && <TurnRing key={turn.deadline} {...turn} />}
@@ -21,6 +23,10 @@ export function Avatar({ avatar, border, turn, bubble, faded = false }: AvatarPr
         } ${faded ? 'grayscale' : ''}`}
       >
         <span className={faded ? 'opacity-45' : ''}>{avatar}</span>
+      </span>
+      <span className="absolute -top-1 left-[calc(100%-0.9rem)] z-1 rounded-full bg-mai px-1.5 text-xs leading-5 font-semibold whitespace-nowrap text-muc tabular-nums">
+        <span className="sr-only">Còn </span>
+        {shortMoney(money)}
       </span>
       {bubble && <Bubble key={bubble.key}>{bubble.phrase}</Bubble>}
     </span>

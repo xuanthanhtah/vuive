@@ -9,9 +9,8 @@ import {
   type Action,
   type RoundState,
 } from '@game/round.ts'
-import { DEFAULT_RULES } from '@game/rules.ts'
 import { describe, expect, it } from 'vitest'
-import { cards, deal, playerOf } from './helpers.ts'
+import { cards, deal, playerOf, TEST_RULES } from './helpers.ts'
 
 const draw: Action = { type: 'rut' }
 const stand: Action = { type: 'dan' }
@@ -56,7 +55,7 @@ describe('chia bài', () => {
         dealerId: 'cai',
         players: seats.map(([playerId, bet]) => ({ playerId, bet })),
         deck: createDeck(),
-        rules: DEFAULT_RULES,
+        rules: TEST_RULES,
       }),
     ).toThrow(code)
   })
@@ -202,7 +201,7 @@ describe('chơi ngẫu nhiên', () => {
           bet: 1 + random(100),
         })),
         deck: shuffle(createDeck(), random),
-        rules: DEFAULT_RULES,
+        rules: TEST_RULES,
       })
       let steps = 0
       while (state.phase !== 'ket-thuc') {

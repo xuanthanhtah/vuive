@@ -16,13 +16,19 @@ export interface RuleConfig {
   readonly turnSeconds: number
 }
 
+/** Tiền ảo mỗi người có khi vào phòng. Không có cách nạp, chỉ chủ game thêm được. */
+export const START_MONEY = 100_000
+/** Cược và tiền thêm đều là bội của mức này. */
+export const MONEY_STEP = 1000
+export const BET_LIMIT = 100_000
+
 export const DEFAULT_RULES: RuleConfig = {
   playerMin: 16,
   dealerMin: 15,
   aceLowFrom: 4,
   multipliers: { xiBang: 3, xiDach: 2, nguLinh: 2 },
-  minBet: 1,
-  maxBet: 100,
+  minBet: 1000,
+  maxBet: 20_000,
   dealerMode: 'fixed',
   turnSeconds: 25,
 }
@@ -42,7 +48,9 @@ export function parseRules(raw: unknown): RuleConfig {
   const r = (raw ?? {}) as Record<string, unknown>
   const m = (r.multipliers ?? {}) as Record<string, unknown>
   const d = DEFAULT_RULES
-  const minBet = clampInt(r.minBet, 1, 1000, d.minBet)
+  const money = (value: unknown, min: number, fallback: number) =>
+    Math.ceil(clampInt(value, min, BET_LIMIT, fallback) / MONEY_STEP) * MONEY_STEP
+  const minBet = money(r.minBet, MONEY_STEP, d.minBet)
   return {
     playerMin: clampInt(r.playerMin, 14, 18, d.playerMin),
     dealerMin: clampInt(r.dealerMin, 14, 18, d.dealerMin),
@@ -53,7 +61,7 @@ export function parseRules(raw: unknown): RuleConfig {
       nguLinh: clampInt(m.nguLinh, 1, 5, d.multipliers.nguLinh),
     },
     minBet,
-    maxBet: clampInt(r.maxBet, minBet, 1000, Math.max(minBet, d.maxBet)),
+    maxBet: money(r.maxBet, minBet, Math.max(minBet, d.maxBet)),
     dealerMode: r.dealerMode === 'rotate' ? 'rotate' : 'fixed',
     turnSeconds: clampInt(r.turnSeconds, 10, 60, d.turnSeconds),
   }

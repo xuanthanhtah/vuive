@@ -20,6 +20,7 @@ function localReferee(): Plugin {
           const handler = createHandler({
             // Chỉ dùng trên máy phát triển. Bản deploy lấy GAME_SECRET từ Supabase secrets.
             secret: 'khoa-chi-dung-khi-phat-trien-tren-may',
+            adminKey: 'khoa-chu-game-tren-may',
             publish: realtimePublisher(url),
           })
           const chunks: Buffer[] = []

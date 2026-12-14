@@ -1,5 +1,5 @@
 import type { TableView } from '@table/protocol.ts'
-import { isReady, type Lobby, type Seated } from '../room/lobby.ts'
+import { isReady, moneyOf, type Lobby, type Seated } from '../room/lobby.ts'
 import { Avatar } from './Avatar.tsx'
 import { SeatCards } from './Card.tsx'
 import { seatStatus, TONE } from './seatStatus.ts'
@@ -39,6 +39,7 @@ export function Seat({ seated, lobby, dealerId, view, localDeadline, bubble, onC
         border={border}
         bubble={bubble}
         faded={gone !== null}
+        money={moneyOf(view, member.id)}
         turn={
           playing && view.turn === member.id
             ? { deadline: localDeadline, seconds: view.rules.turnSeconds }

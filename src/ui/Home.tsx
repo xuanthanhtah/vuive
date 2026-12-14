@@ -1,8 +1,10 @@
+import { START_MONEY } from '@game/rules.ts'
 import { useState, type FormEvent } from 'react'
 import { CODE_LENGTH, isRoomCode, normalizeCode } from '../room/code.ts'
 import { AVATARS, cleanName, MAX_NAME, type Profile } from '../room/lobby.ts'
 import { Petals } from './Effects.tsx'
 import { MaiBranch } from './MaiBranch.tsx'
+import { fullMoney } from './text.ts'
 
 interface HomeProps {
   initialProfile: Profile
@@ -141,7 +143,7 @@ export function Home({ initialProfile, initialCode, notice, onCreate, onJoin }: 
         Tạo phòng mới
       </button>
       <p className="text-center text-sm text-giay/80">
-        Chơi vui bằng điểm ảo, không dùng tiền thật.
+        Mỗi người có {fullMoney(START_MONEY)} tiền ảo trong phòng. Không nạp, không đổi ra tiền thật.
       </p>
     </main>
   )

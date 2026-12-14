@@ -86,19 +86,19 @@ describe('vào phòng', () => {
   it('đủ người sẵn sàng thì bắt đầu được; đổi luật thì phải sẵn sàng lại', () => {
     const an = join('An', { create: true })
     settle()
-    expect(checkStart(an.snapshot.lobby)).toBe('thieu-nguoi')
+    expect(checkStart(an.snapshot.lobby, null)).toBe('thieu-nguoi')
     const binh = join('Bình')
     settle()
-    expect(checkStart(an.snapshot.lobby)).toBe('cho-san-sang')
+    expect(checkStart(an.snapshot.lobby, null)).toBe('cho-san-sang')
     binh.session.toggleReady()
     settle()
-    expect(checkStart(an.snapshot.lobby)).toBe('du')
+    expect(checkStart(an.snapshot.lobby, null)).toBe('du')
 
     an.session.setRules({ ...DEFAULT_RULES, turnSeconds: 40 })
     settle()
     expect(binh.snapshot.lobby.claim?.rules.turnSeconds).toBe(40)
     expect(isReady(binh.snapshot.self, binh.snapshot.lobby)).toBe(false)
-    expect(checkStart(an.snapshot.lobby)).toBe('cho-san-sang')
+    expect(checkStart(an.snapshot.lobby, null)).toBe('cho-san-sang')
   })
 
   it('người thường không sửa được luật', () => {
@@ -149,7 +149,7 @@ describe('vào phòng', () => {
     for (const p of [an, binh, chi]) {
       expect(p.snapshot.lobby.host?.name).toBe('Chi')
       expect(p.snapshot.lobby.claim).toMatchObject({ term: 2, heir: null, rules: { turnSeconds: 40 } })
-      expect(checkStart(p.snapshot.lobby)).toBe('du')
+      expect(checkStart(p.snapshot.lobby, null)).toBe('du')
     }
     expect(an.snapshot.self.host).toBeNull()
 
@@ -219,11 +219,11 @@ describe('dữ liệu từ máy khác', () => {
       avatar: '<img>',
       joinedAt: 1,
       seat: 99,
-      host: { term: 1, rev: 0, rules: { maxBet: 1e9, turnSeconds: 'x' } },
+      host: { term: 1, rev: 0, rules: { maxBet: 1e9, minBet: 1500, turnSeconds: 'x' } },
     })!
     expect([...member.name].length).toBeLessThanOrEqual(14)
     expect(member).toMatchObject({ avatar: '🍉', seat: null })
-    expect(member.host?.rules).toMatchObject({ maxBet: 1000, turnSeconds: 25 })
+    expect(member.host?.rules).toMatchObject({ maxBet: 100_000, minBet: 2000, turnSeconds: 25 })
   })
 
   it('luật mặc định đọc lại không đổi', () => {

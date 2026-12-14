@@ -43,8 +43,9 @@ export function parseTableMessage(raw: unknown, room: string): TableMessage | nu
         ['cho', 'dan', 'da-xet'].includes(p.status as string) &&
         (p.result === null || (isRecord(p.result) && isInt(p.result.delta))),
     ) &&
-    isRecord(v.scores) &&
-    Object.values(v.scores).every(isInt) &&
+    isRecord(v.money) &&
+    Object.values(v.money).every(isInt) &&
+    (v.gift === null || (isRecord(v.gift) && isText(v.gift.playerId) && isInt(v.gift.amount))) &&
     isInt(v.deadline) &&
     isInt(v.now)
   return valid ? (raw as unknown as TableMessage) : null

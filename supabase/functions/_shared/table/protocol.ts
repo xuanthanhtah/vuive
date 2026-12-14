@@ -30,8 +30,10 @@ export interface TableView {
   readonly rules: RuleConfig
   readonly dealer: { readonly playerId: string; readonly cards: readonly (Card | null)[] }
   readonly players: readonly SeatView[]
-  /** Điểm cộng dồn từ đầu buổi chơi. */
-  readonly scores: Readonly<Record<string, number>>
+  /** Tiền ảo của từng người đã chơi. Ai chưa có tên thì còn nguyên số ban đầu. */
+  readonly money: Readonly<Record<string, number>>
+  /** Chủ game vừa thêm tiền cho ai ở bước này. */
+  readonly gift: { readonly playerId: string; readonly amount: number } | null
   /** Hai mốc này đều theo đồng hồ server. */
   readonly deadline: number
   readonly now: number
@@ -54,7 +56,7 @@ export type TableRequest =
       readonly op: 'bat-dau'
       readonly room: string
       readonly secret: string
-      /** Ván trước, để cộng dồn điểm. */
+      /** Ván trước, để giữ tiền của mọi người. */
       readonly prev: string | null
       readonly dealerId: string
       readonly players: readonly { readonly playerId: string; readonly bet: number }[]
@@ -76,6 +78,16 @@ export type TableRequest =
       readonly leaveKey: string | null
     }
   | {
+      /** Chỉ chủ game có `adminKey` mới thêm được tiền, và chỉ giữa hai ván. */
+      readonly op: 'them-tien'
+      readonly room: string
+      readonly secret: string
+      readonly sealed: string
+      readonly adminKey: string
+      readonly playerId: string
+      readonly amount: number
+    }
+  | {
       readonly op: 'xem'
       readonly room: string
       readonly secret: string
@@ -90,4 +102,7 @@ export type TableErrorCode =
   | 'van-chua-xong'
   | 'chua-het-gio'
   | 'khong-gui-duoc'
+  | 'khong-du-tien'
+  | 'sai-khoa-chu-game'
+  | 'chua-bat-them-tien'
   | 'loi-may-chu'

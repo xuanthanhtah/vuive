@@ -1,4 +1,5 @@
 import type { RuleConfig } from '@game/rules.ts'
+import { shortMoney } from './text.ts'
 
 interface RuleOption {
   label: string
@@ -61,7 +62,7 @@ const OPTIONS: readonly RuleOption[] = [
   },
   {
     label: 'Cược tối đa',
-    values: points(20, 50, 100, 200, 500),
+    values: [5000, 10_000, 20_000, 50_000, 100_000].map((v) => [v, shortMoney(v)] as const),
     get: (r) => r.maxBet,
     set: (r, v) => ({ ...r, maxBet: Number(v) }),
   },

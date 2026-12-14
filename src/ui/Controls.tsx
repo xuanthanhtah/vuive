@@ -1,7 +1,7 @@
 import { canDraw, isOldEnough } from '@game/hand.ts'
 import type { Action } from '@game/round.ts'
 import type { TableView } from '@table/protocol.ts'
-import { checkStart, dealerOf, dealRequests, isDealGranted, isReady, readyPlayers, type Lobby, type Member } from '../room/lobby.ts'
+import { checkStart, dealerOf, dealRequests, isBroke, isDealGranted, isReady, moneyOf, readyPlayers, type Lobby, type Member } from '../room/lobby.ts'
 import type { RoomSession } from '../room/session.ts'
 import { BetPicker } from './BetPicker.tsx'
 import { Countdown } from './Countdown.tsx'
@@ -93,13 +93,14 @@ interface LobbyControlsProps {
 export function LobbyControls(props: LobbyControlsProps) {
   const { lobby, self, last, busy, connected, session } = props
   const firstRound = last === null
+  const broke = isBroke(lobby, last, self.id)
   const nextDealer = dealerOf(lobby, last)
   const isHost = lobby.host?.id === self.id
   const ready = isReady(self, lobby)
   const seated = self.seat !== null
-  const check = checkStart(lobby)
+  const check = checkStart(lobby, last)
   const asking = last !== null && self.wantsDeal === last.roundNo
-  const askButton = last && seated && self.id !== nextDealer && (isHost || !isDealGranted(lobby, last)) && (
+  const askButton = last && seated && !broke && self.id !== nextDealer && (isHost || !isDealGranted(lobby, last)) && (
     <button
       type="button"
       disabled={!connected}
@@ -114,11 +115,11 @@ export function LobbyControls(props: LobbyControlsProps) {
       {isHost && !busy && (
         <DealRequests members={dealRequests(lobby, last)} onGrant={(id) => session.grantDeal(id)} />
       )}
-      {seated && self.id !== nextDealer && lobby.claim && (
-        <BetPicker bet={self.bet} rules={lobby.claim.rules} onChange={(bet) => session.setBet(bet)} />
+      {seated && !broke && self.id !== nextDealer && lobby.claim && (
+        <BetPicker bet={self.bet} rules={lobby.claim.rules} money={moneyOf(last, self.id)} onChange={(bet) => session.setBet(bet)} />
       )}
       <p role="status" className="text-center text-sm">
-        {lobbyStatus(lobby, self, ready, nextDealer, firstRound)}
+        {lobbyStatus(lobby, self, ready, nextDealer, last)}
       </p>
       <div className="flex gap-3">
         {askButton}
@@ -134,7 +135,7 @@ export function LobbyControls(props: LobbyControlsProps) {
         ) : (
           <button
             type="button"
-            disabled={!seated || !connected}
+            disabled={!seated || broke || !connected}
             onClick={() => session.toggleReady()}
             className={`btn min-h-14 flex-1 text-lg ${ready ? 'btn-vien-sang' : 'btn-mai'}`}
           >
@@ -177,24 +178,32 @@ function lobbyStatus(
   self: Member,
   ready: boolean,
   nextDealer: string | null,
-  firstRound: boolean,
+  last: TableView | null,
 ): string {
+  const firstRound = last === null
+  const broke = (id: string) => isBroke(lobby, last, id)
   if (self.seat === null) return 'Phòng đủ 7 người. Bạn sẽ được vào khi có ghế trống.'
   const isHost = lobby.host?.id === self.id
-  const check = checkStart(lobby)
+  const check = checkStart(lobby, last)
   if (check === 'thieu-nguoi') return 'Cần ít nhất 2 người. Gửi mã phòng để rủ thêm.'
+  if (!isHost && broke(self.id)) return 'Bạn hết tiền. Nhờ chủ game thêm tiền để chơi tiếp.'
   if (!isHost && !ready) {
     return firstRound
       ? 'Xem luật, chọn mức cược rồi bấm Sẵn sàng.'
       : 'Bấm Sẵn sàng để chơi ván tới, không thì bạn nghỉ ván này.'
   }
-  if (check === 'cho-san-sang') return 'Đang chờ mọi người sẵn sàng.'
+  if (check === 'cho-san-sang') {
+    return lobby.seats.some((m) => m && broke(m.id))
+      ? 'Chưa đủ 2 người còn tiền và sẵn sàng.'
+      : 'Đang chờ người khác sẵn sàng.'
+  }
   const dealer = nextDealer === self.id ? 'Bạn' : (memberName(lobby, nextDealer) ?? 'Chủ phòng')
   const who = firstRound ? `${dealer} làm cái.` : `Ván tới ${dealer === 'Bạn' ? 'bạn' : dealer} làm cái.`
   if (isHost && check === 'du-mot-phan') {
-    const playing = readyPlayers(lobby)
+    const playing = readyPlayers(lobby, last)
     const idle = lobby.seats.filter((m) => m !== null && !playing.includes(m))
-    const names = idle.length > 2 ? `${idle.length} người` : idle.map((m) => m!.name).join(', ')
+    const names = idle.length > 2 ? `${idle.length} người` : idle.map((m) => (m!.id === self.id ? 'Bạn' : m!.name)).join(' và ')
+    if (idle.every((m) => broke(m!.id))) return `${names} hết tiền nên nghỉ ván này.`
     return `${names} chưa sẵn sàng. Chia bây giờ thì nghỉ ván này.`
   }
   return isHost ? who : `${who} Chờ chủ phòng chia bài.`

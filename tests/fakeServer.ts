@@ -4,6 +4,8 @@ import { ApiError, type TableApi } from '../src/table/api.ts'
 import { playerIdFromLeaveKey } from '../src/room/code.ts'
 import type { ConnectRoom, TransportHandlers } from '../src/room/transport.ts'
 
+export const ADMIN_KEY = 'khoa-cua-chu-game'
+
 /** Phòng giả với trọng tài thật: mọi tin tới sau một nhịp, như mạng thật. */
 export class FakeServer {
   readonly members = new Map<string, unknown>()
@@ -17,6 +19,7 @@ export class FakeServer {
   constructor(readonly room: string) {
     this.handler = createHandler({
       secret: 'k'.repeat(32),
+      adminKey: ADMIN_KEY,
       publish: async (_room, message) => this.toAll((c, m) => c.onTable(m, false), message),
     })
   }

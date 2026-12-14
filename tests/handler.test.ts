@@ -11,6 +11,7 @@ import { leaveKeyFrom } from '../src/room/code.ts'
 import { playerIdOf, secureRandomInt } from '@table/vault.ts'
 
 const ROOM = 'TETVUA'
+const ADMIN = 'khoa-cua-chu-game'
 const key = (n: number) => String(n).repeat(32)
 const ids: string[] = []
 beforeAll(async () => {
@@ -28,6 +29,7 @@ beforeEach(() => {
   clock = 1_000_000
   handler = createHandler({
     secret: 'x'.repeat(32),
+    adminKey: ADMIN,
     now: () => clock,
     publish: async (_room, message) => {
       if (failPublish) throw new Error('mất mạng')
@@ -50,8 +52,8 @@ const start = (extra: object = {}) =>
     prev: null,
     dealerId: ids[0],
     players: [
-      { playerId: ids[1], bet: 10 },
-      { playerId: ids[2], bet: 20 },
+      { playerId: ids[1], bet: 10_000 },
+      { playerId: ids[2], bet: 20_000 },
     ],
     rules: DEFAULT_RULES,
     ...extra,
@@ -173,8 +175,11 @@ describe('chống gian lận', () => {
     expect(first.table.view.prevId).toBe(table.view.id)
   })
 
-  it('người ngoài ván không mở ván được', async () => {
-    expect(await start({ secret: key(3) })).toEqual({ error: 'khong-co-trong-van' })
+  it('người mở ván không ngồi trong ván thì không nhận bài nào', async () => {
+    // Máy của cả phòng chỉ theo ván do chủ phòng mở, xem shouldAccept.
+    const reply = await start({ secret: key(3) })
+    expect(reply.own).toBeNull()
+    expect(reply.table.view.startedBy).toBe(ids[3])
   })
 })
 
@@ -182,7 +187,8 @@ describe('diễn biến', () => {
   it('chơi tới hết ván, cộng điểm qua nhiều ván và tổng luôn bằng 0', async () => {
     let prev: string | null = null
     for (let roundNo = 1; roundNo <= 30; roundNo++) {
-      let reply = await start({ prev })
+      // Cược nhỏ nhất, để 30 ván thua hết cũng chưa ai cháy túi.
+      let reply = await start({ prev, players: [1, 2].map((n) => ({ playerId: ids[n], bet: 1000 })) })
       expect(reply.table.view.roundNo).toBe(roundNo)
       for (let i = 0; reply.table.view.phase !== 'ket-thuc'; i++) {
         expect(i).toBeLessThan(40)
@@ -195,7 +201,7 @@ describe('diễn biến', () => {
       }
       const { view, sealed } = reply.table
       expect([...view.dealer.cards, ...view.players.flatMap((p) => p.cards)]).not.toContain(null)
-      expect(Object.values(view.scores).reduce((a, b) => a + b, 0)).toBe(0)
+      expect(Object.values(view.money).reduce((a, b) => a + b, 0)).toBe(300_000)
       prev = sealed
     }
     // Server gửi cả phòng đủ số bước.
@@ -253,4 +259,66 @@ it('số ngẫu nhiên nằm trong khoảng và phủ đều', () => {
   const counts = Array<number>(5).fill(0)
   for (let i = 0; i < 5000; i++) counts[secureRandomInt(5)]!++
   expect(Math.min(...counts)).toBeGreaterThan(800)
+})
+
+describe('tiền ảo', () => {
+  /** Chơi hết ván bằng đánh thay. */
+  async function finish(reply: TableReply): Promise<TableReply> {
+    while (reply.table.view.phase !== 'ket-thuc') {
+      clock = reply.table.view.deadline + TIMEOUT_GRACE_MS
+      reply = await call({ op: 'het-gio', secret: key(0), sealed: reply.table.sealed, leaveKey: null })
+    }
+    return reply
+  }
+  const give = (sealed: string, extra: object = {}) =>
+    call({ op: 'them-tien', secret: key(3), sealed, adminKey: ADMIN, playerId: ids[1], amount: 50_000, ...extra })
+
+  it('chỉ chủ game có khóa mới thêm được tiền, giữa hai ván', async () => {
+    const playing = await startPlain()
+    expect(await give(playing.table.sealed)).toEqual({ error: 'van-chua-xong' })
+    const { table } = await finish(playing)
+    for (const adminKey of ['', 'sai', undefined, key(0)]) {
+      expect(await give(table.sealed, { adminKey })).toEqual({ error: 'sai-khoa-chu-game' })
+    }
+    for (const amount of [-1000, 0, 500, 1500, 1e9, '1000']) {
+      expect(await give(table.sealed, { amount })).toEqual({ error: 'yeu-cau-khong-hop-le' })
+    }
+    const before = table.view.money[ids[1]!]!
+    const once = await give(table.sealed)
+    expect(once.table.view).toMatchObject({
+      prevId: table.view.id,
+      version: table.view.version + 1,
+      gift: { playerId: ids[1], amount: 50_000 },
+    })
+    const twice = await give(once.table.sealed)
+    expect(twice.table.view.money[ids[1]!]).toBe(before + 100_000)
+    expect(JSON.stringify(sent)).not.toContain(ADMIN)
+    // Ván sau vẫn giữ tiền đã thêm.
+    const next = await finish(await start({ prev: twice.table.sealed }))
+    expect(Object.values(next.table.view.money).reduce((a, b) => a + b, 0)).toBe(400_000)
+  })
+
+  it('chưa đặt khóa chủ game thì không ai thêm được', async () => {
+    const { table } = await finish(await startPlain())
+    handler = createHandler({ secret: 'x'.repeat(32), now: () => clock, publish: async () => {} })
+    expect(await give(table.sealed, { adminKey: '' })).toEqual({ error: 'chua-bat-them-tien' })
+  })
+
+  it('không cược quá tiền đang có, hết tiền thì không được chia bài', async () => {
+    const rules = { ...DEFAULT_RULES, maxBet: 100_000 }
+    const all = { rules, players: [{ playerId: ids[1], bet: 100_000 }] }
+    expect(await start({ ...all, players: [{ playerId: ids[1], bet: 1500 }] })).toEqual({ error: 'cuoc-khong-hop-le' })
+    let reply = await finish(await start(all))
+    while (reply.table.view.money[ids[1]!] === 100_000) reply = await finish(await start(all))
+    const money = reply.table.view.money
+    // Thưởng x2, x3 cũng không làm ai âm tiền.
+    expect([money[ids[0]!], money[ids[1]!]].sort()).toEqual([0, 200_000])
+    const broke = money[ids[0]!] === 0 ? 0 : 1
+    const other = 1 - broke
+    const again = (dealer: number, player: number, bet = 1000) =>
+      start({ prev: reply.table.sealed, rules, dealerId: ids[dealer], players: [{ playerId: ids[player], bet }] })
+    expect(await again(other, broke)).toEqual({ error: 'khong-du-tien' })
+    expect(await again(broke, other)).toEqual({ error: 'khong-du-tien' })
+    expect((await again(other, 2)).error).toBeUndefined()
+  })
 })

@@ -1,10 +1,10 @@
 import { nextDealer } from '@game/round.ts'
 import type { TableView } from '@table/protocol.ts'
-import { MAX_SEATS, MIN_SEATS, parseRules, type RuleConfig } from '@game/rules.ts'
+import { BET_LIMIT, MAX_SEATS, MIN_SEATS, MONEY_STEP, parseRules, START_MONEY, type RuleConfig } from '@game/rules.ts'
 
 export const AVATARS = ['🍉', '🧧', '🌼', '🐐', '🦁', '🥥', '🍊', '🐉', '🪭', '🥭'] as const
 export const MAX_NAME = 14
-export const DEFAULT_BET = 10
+export const DEFAULT_BET = 5000
 
 export interface Profile {
   readonly name: string
@@ -66,7 +66,7 @@ export function parseMember(id: string, raw: unknown): Member | null {
     seat: isCount(r.seat) && r.seat < MAX_SEATS ? r.seat : null,
     seatedAt: isCount(r.seatedAt) ? r.seatedAt : 0,
     readyFor: typeof r.readyFor === 'string' ? r.readyFor : null,
-    bet: isCount(r.bet) && r.bet > 0 ? Math.min(r.bet, 1000) : DEFAULT_BET,
+    bet: isCount(r.bet) && r.bet > 0 && r.bet % MONEY_STEP === 0 ? Math.min(r.bet, BET_LIMIT) : DEFAULT_BET,
     wantsDeal: isCount(r.wantsDeal) ? r.wantsDeal : null,
     host:
       claim && isCount(claim.term) && isCount(claim.rev)
@@ -124,27 +124,40 @@ export function isReady(member: Member, lobby: Lobby): boolean {
   return member.readyFor !== null && member.readyFor === rulesKey(lobby)
 }
 
+type LastRound = Pick<TableView, 'roundNo' | 'dealer' | 'money'>
+
+/** Tiền còn lại theo ván gần nhất. Người chưa chơi ván nào còn nguyên số ban đầu. */
+export function moneyOf(last: Pick<TableView, 'money'> | null, id: string): number {
+  return last?.money[id] ?? START_MONEY
+}
+
+/** Không đủ mức cược nhỏ nhất thì phải nghỉ, chờ chủ game thêm tiền. */
+export function isBroke(lobby: Lobby, last: Pick<TableView, 'money'> | null, id: string): boolean {
+  return moneyOf(last, id) < (lobby.claim?.rules.minBet ?? MONEY_STEP)
+}
+
 /**
  * Những người sẽ được chia bài, theo thứ tự ghế. Chủ phòng là người bấm chia nên không cần
- * sẵn sàng; ai chưa sẵn sàng thì nghỉ ván đó.
+ * sẵn sàng; ai chưa sẵn sàng hoặc hết tiền thì nghỉ ván đó.
  */
-export function readyPlayers(lobby: Lobby): Member[] {
-  return lobby.seats.filter((m) => m !== null && (m.id === lobby.host?.id || isReady(m, lobby))) as Member[]
+export function readyPlayers(lobby: Lobby, last: LastRound | null): Member[] {
+  return lobby.seats.filter(
+    (m) => m !== null && !isBroke(lobby, last, m.id) && (m.id === lobby.host?.id || isReady(m, lobby)),
+  ) as Member[]
 }
 
 export type StartCheck = 'du' | 'du-mot-phan' | 'thieu-nguoi' | 'cho-san-sang'
 
-export function checkStart(lobby: Lobby): StartCheck {
+/** Một nhà cái và ít nhất một nhà con là chơi được. */
+export function checkStart(lobby: Lobby, last: LastRound | null): StartCheck {
   const seated = lobby.seats.filter((m) => m !== null)
   if (seated.length < MIN_SEATS || !seated.some((m) => m.id === lobby.host?.id)) {
     return 'thieu-nguoi'
   }
-  const ready = readyPlayers(lobby).length
+  const ready = readyPlayers(lobby, last).length
   if (ready === seated.length) return 'du'
   return ready >= MIN_SEATS ? 'du-mot-phan' : 'cho-san-sang'
 }
-
-type LastRound = Pick<TableView, 'roundNo' | 'dealer'>
 
 /** Chủ phòng đã chọn người làm cái ván tới, và người đó vẫn sẵn sàng. */
 export function isDealGranted(lobby: Lobby, last: LastRound | null): boolean {
@@ -156,7 +169,9 @@ export function isDealGranted(lobby: Lobby, last: LastRound | null): boolean {
 export function dealRequests(lobby: Lobby, last: LastRound | null): Member[] {
   if (!last || isDealGranted(lobby, last)) return []
   const next = dealerOf(lobby, last)
-  return lobby.seats.filter((m) => m !== null && m.wantsDeal === last.roundNo && m.id !== next) as Member[]
+  return lobby.seats.filter(
+    (m) => m !== null && m.wantsDeal === last.roundNo && m.id !== next && !isBroke(lobby, last, m.id),
+  ) as Member[]
 }
 
 /**
@@ -165,25 +180,27 @@ export function dealRequests(lobby: Lobby, last: LastRound | null): Member[] {
  */
 export function dealerOf(lobby: Lobby, last: LastRound | null): string | null {
   const lastDealerId = last?.dealer.playerId ?? null
+  const eligible = new Set(readyPlayers(lobby, last).map((m) => m.id))
   const hostId = lobby.host?.id ?? null
-  const eligible = new Set(readyPlayers(lobby).map((m) => m.id))
+  // Chủ phòng hết tiền thì người sẵn sàng đầu tiên làm cái thay.
+  const fallback = hostId !== null && eligible.has(hostId) ? hostId : ([...eligible][0] ?? hostId)
   const seated = lobby.seats.flatMap((m) => (m ? [m.id] : []))
   const granted = lobby.claim?.dealer
   if (granted && granted.after === last?.roundNo && eligible.has(granted.id)) return granted.id
-  if (!lastDealerId || !seated.includes(lastDealerId)) return hostId
+  if (!lastDealerId || !seated.includes(lastDealerId)) return fallback
   if (lobby.claim?.rules.dealerMode !== 'rotate') {
-    return eligible.has(lastDealerId) ? lastDealerId : hostId
+    return eligible.has(lastDealerId) ? lastDealerId : fallback
   }
   let next = nextDealer(seated, lastDealerId, 'rotate')
   while (next && next !== lastDealerId && !eligible.has(next)) {
     next = nextDealer(seated, next, 'rotate')
   }
-  return next && eligible.has(next) ? next : hostId
+  return next && eligible.has(next) ? next : fallback
 }
 
 /** Các nhà con theo thứ tự lượt, bắt đầu từ người kế nhà cái. */
-export function turnOrder(lobby: Lobby, dealerId: string): Member[] {
-  const players = readyPlayers(lobby)
+export function turnOrder(lobby: Lobby, last: LastRound | null, dealerId: string): Member[] {
+  const players = readyPlayers(lobby, last)
   const start = players.findIndex((m) => m.id === dealerId)
   return [...players.slice(start + 1), ...players.slice(0, Math.max(start, 0))]
 }
@@ -214,7 +231,8 @@ export function seatRound(
   return seats
 }
 
-/** Luật phòng có thể đổi sau khi đặt cược, nên kéo mức cược về khoảng cho phép. */
-export function clampBet(bet: number, rules: RuleConfig): number {
-  return Math.min(rules.maxBet, Math.max(rules.minBet, bet))
+/** Luật phòng và tiền có thể đổi sau khi đặt cược, nên kéo mức cược về khoảng cho phép. */
+export function clampBet(bet: number, rules: RuleConfig, money: number): number {
+  const affordable = Math.floor(money / MONEY_STEP) * MONEY_STEP
+  return Math.max(rules.minBet, Math.min(rules.maxBet, affordable, bet))
 }

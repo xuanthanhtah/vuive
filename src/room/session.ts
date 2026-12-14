@@ -1,6 +1,6 @@
 import type { Action } from '@game/round.ts'
 import { DEFAULT_RULES, MAX_SEATS, type RuleConfig } from '@game/rules.ts'
-import type { TableApi } from '../table/api.ts'
+import type { ApiErrorCode, TableApi } from '../table/api.ts'
 import { TableClient, type TableSnapshot } from '../table/client.ts'
 import { createPlayerSecret, leaveKeyFrom, playerIdFrom } from './code.ts'
 import {
@@ -12,6 +12,7 @@ import {
   DEFAULT_BET,
   findSuccessor,
   isReady,
+  moneyOf,
   parseMember,
   resolveLobby,
   rulesKey,
@@ -252,17 +253,22 @@ export class RoomSession {
   startRound(): void {
     const lobby = this.resolve()
     const last = this.table.snapshot.view
-    const check = checkStart(lobby)
+    const check = checkStart(lobby, last)
     if (!this.self.host || !lobby.claim || (check !== 'du' && check !== 'du-mot-phan')) return
     if (last && last.phase !== 'ket-thuc') return
     const dealerId = dealerOf(lobby, last)
     if (!dealerId) return
     const { rules } = lobby.claim
-    const players = turnOrder(lobby, dealerId).map((m) => ({
+    const players = turnOrder(lobby, last, dealerId).map((m) => ({
       playerId: m.id,
-      bet: clampBet(m.bet, rules),
+      bet: clampBet(m.bet, rules, moneyOf(last, m.id)),
     }))
     void this.table.start({ dealerId, players, rules })
+  }
+
+  /** Chỉ chủ game có khóa mới thêm được; trọng tài là bên kiểm tra khóa. */
+  addMoney(playerId: string, amount: number, adminKey: string): Promise<ApiErrorCode | null> {
+    return this.table.addMoney(playerId, amount, adminKey)
   }
 
   act(action: Action): void {

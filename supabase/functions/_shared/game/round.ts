@@ -10,7 +10,7 @@ import {
 import { MAX_HAND, MAX_SEATS, MIN_SEATS, type RuleConfig } from './rules.ts'
 
 export interface PlayerResult extends Settlement {
-  /** Điểm nhà con nhận (dương) hoặc mất (âm). */
+  /** Tiền nhà con nhận (dương) hoặc mất (âm). */
   readonly delta: number
 }
 
@@ -187,7 +187,7 @@ export function autoPlay(state: RoundState): RoundState {
   return current
 }
 
-/** Điểm thay đổi của từng người trong ván, gồm cả nhà cái. Tổng luôn bằng 0. */
+/** Tiền thay đổi của từng người trong ván, gồm cả nhà cái. Tổng luôn bằng 0. */
 export function roundDeltas(state: RoundState): Record<string, number> {
   const deltas: Record<string, number> = {}
   let dealerDelta = 0

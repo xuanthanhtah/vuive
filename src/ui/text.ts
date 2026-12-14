@@ -22,8 +22,18 @@ export function handText(cards: readonly (Card | null)[], rules: RuleConfig): st
   }
 }
 
-export function signed(points: number): string {
-  return points > 0 ? `+${points}` : points < 0 ? `−${-points}` : '0'
+/** Gọn để vừa dưới tên người chơi: 95000 → 95k. */
+export function shortMoney(amount: number): string {
+  return amount === 0 ? '0' : `${(amount / 1000).toLocaleString('vi-VN')}k`
+}
+
+/** Đầy đủ: 95000 → 95.000đ. */
+export function fullMoney(amount: number): string {
+  return `${amount.toLocaleString('vi-VN')}đ`
+}
+
+export function signed(amount: number): string {
+  return amount > 0 ? `+${shortMoney(amount)}` : amount < 0 ? `−${shortMoney(-amount)}` : '0'
 }
 
 const ERRORS: Partial<Record<ApiErrorCode, string>> = {
@@ -35,7 +45,10 @@ const ERRORS: Partial<Record<ApiErrorCode, string>> = {
   'khong-the-rut': 'Không rút thêm được nữa.',
   'khong-the-xet': 'Nhà này đã xét rồi.',
   'van-da-ket-thuc': 'Ván đã xong.',
-  'van-chua-xong': 'Ván trước chưa xong.',
+  'van-chua-xong': 'Chỉ làm được khi ván trước đã xong.',
+  'khong-du-tien': 'Có người không đủ tiền cược. Thử chia lại.',
+  'sai-khoa-chu-game': 'Sai khóa chủ game.',
+  'chua-bat-them-tien': 'Máy chủ chưa đặt khóa chủ game.',
 }
 
 export function errorText(code: ApiErrorCode): string {

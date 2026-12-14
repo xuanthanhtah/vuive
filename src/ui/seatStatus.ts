@@ -1,6 +1,6 @@
 import type { TableView } from '@table/protocol.ts'
-import { dealRequests, isReady, type Lobby, type Member, type Seated } from '../room/lobby.ts'
-import { handText, signed } from './text.ts'
+import { dealRequests, isBroke, isReady, type Lobby, type Member, type Seated } from '../room/lobby.ts'
+import { handText, shortMoney, signed } from './text.ts'
 
 export const TONE = {
   thuong: 'bg-giay/85',
@@ -43,10 +43,11 @@ export function seatStatus(
     if (delta !== null) return { text: `${text} ${signed(delta)}`, tone: toneOf(delta) }
     if (gone) return { text: gone === 'da-roi' ? 'Đã rời' : 'Mất kết nối', tone: 'thuong' }
     if (isDealer) return text ? { text, tone: 'thuong' } : null
-    const bet = `cược ${player!.bet}`
-    return { text: player!.status === 'dan' ? `Đã dằn, ${bet}` : `Cược ${player!.bet}`, tone: 'thuong' }
+    const bet = `cược ${shortMoney(player!.bet)}`
+    return { text: player!.status === 'dan' ? `Đã dằn, ${bet}` : `Cược ${shortMoney(player!.bet)}`, tone: 'thuong' }
   }
   if (view && view.phase !== 'ket-thuc') return { text: 'Chờ ván sau', tone: 'thuong' }
+  if (isBroke(lobby, view, member.id)) return { text: 'Hết tiền', tone: 'xau' }
   if (member.id === lobby.host?.id) return { text: 'Chủ phòng', tone: 'thuong' }
   return isReady(member, lobby)
     ? { text: 'Sẵn sàng', tone: 'tot' }

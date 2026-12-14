@@ -34,6 +34,11 @@ export async function playerIdOfLeaveKey(leaveKey: string): Promise<string> {
   return (await sha256(leaveKey)).slice(0, 32)
 }
 
+/** So qua băm để thời gian so không để lộ khóa đúng được mấy ký tự. */
+export async function sameSecret(a: string, b: string): Promise<boolean> {
+  return (await sha256(a)) === (await sha256(b))
+}
+
 /** Nguồn ngẫu nhiên an toàn để xáo bài, không lệch về số nào. */
 export const secureRandomInt: RandomInt = (maxExclusive) => {
   const limit = 2 ** 32 - (2 ** 32 % maxExclusive)

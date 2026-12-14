@@ -9,4 +9,7 @@ function required(name: string): string {
 const secret = required('GAME_SECRET')
 if (secret.length < 32) throw new Error('GAME_SECRET phải dài ít nhất 32 ký tự')
 
-Deno.serve(createHandler({ secret, publish: realtimePublisher(required('SUPABASE_URL')) }))
+const adminKey = Deno.env.get('ADMIN_KEY')
+if (adminKey && adminKey.length < 16) throw new Error('ADMIN_KEY phải dài ít nhất 16 ký tự')
+
+Deno.serve(createHandler({ secret, adminKey, publish: realtimePublisher(required('SUPABASE_URL')) }))

@@ -1,18 +1,20 @@
 import { createDeck, shuffle, type RandomInt } from '../game/cards.ts'
 import { applyAction, autoPlay, GameError, startRound, type Action } from '../game/round.ts'
-import { MAX_SEATS, parseRules } from '../game/rules.ts'
+import { MAX_SEATS, MONEY_STEP, parseRules } from '../game/rules.ts'
 import {
   TIMEOUT_GRACE_MS,
   type TableErrorCode,
   type TableMessage,
   type TableReply,
 } from './protocol.ts'
-import { addScores, ownCards, publicView, type TableState } from './table.ts'
-import { playerIdOf, playerIdOfLeaveKey, secureRandomInt, Vault } from './vault.ts'
+import { moneyOf, ownCards, payOut, publicView, type TableState } from './table.ts'
+import { playerIdOf, playerIdOfLeaveKey, sameSecret, secureRandomInt, Vault } from './vault.ts'
 
 export interface HandlerOptions {
   /** Khóa niêm phong ván. Đổi khóa thì mọi ván đang chơi không mở được nữa. */
   readonly secret: string
+  /** Khóa riêng của chủ game để thêm tiền. Không đặt thì không ai thêm được. */
+  readonly adminKey?: string
   /** Gửi tin cho cả phòng. Phải ném lỗi nếu gửi không được. */
   readonly publish: (room: string, message: TableMessage, request: Request) => Promise<void>
   readonly now?: () => number
@@ -20,6 +22,7 @@ export interface HandlerOptions {
 }
 
 const MAX_BODY = 64 * 1024
+const MAX_GIFT = 10_000_000
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'apikey, authorization, content-type, x-client-info',
@@ -74,6 +77,7 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
 /** Trọng tài không giữ gì giữa các lần gọi: trạng thái đi kèm từng yêu cầu dưới dạng niêm phong. */
 export function createHandler({
   secret,
+  adminKey,
   publish,
   now = Date.now,
   randomInt = secureRandomInt,
@@ -118,14 +122,21 @@ export function createHandler({
       if (!isRecord(p)) throw new TableError('yeu-cau-khong-hop-le')
       return { playerId: text(p.playerId, PLAYER_ID), bet: typeof p.bet === 'number' ? p.bet : 0 }
     })
-    if (playerId !== dealerId && !players.some((p) => p.playerId === playerId)) {
-      throw new TableError('khong-co-trong-van', 403)
+    const rules = parseRules(body.rules)
+    const money = prev?.money ?? {}
+    if (players.some((p) => p.bet % MONEY_STEP !== 0)) throw new TableError('cuoc-khong-hop-le')
+    // Người mở ván không cần có trong ván: chủ phòng hết tiền vẫn chia cho người khác chơi được.
+    if (
+      moneyOf(money, dealerId) < rules.minBet ||
+      players.some((p) => moneyOf(money, p.playerId) < Math.max(p.bet, rules.minBet))
+    ) {
+      throw new TableError('khong-du-tien', 409)
     }
     const round = startRound({
       dealerId,
       players,
       deck: shuffle(createDeck(), randomInt),
-      rules: parseRules(body.rules),
+      rules,
     })
     const roundNo = (prev?.roundNo ?? 0) + 1
     return {
@@ -136,8 +147,8 @@ export function createHandler({
       auto: false,
       startedBy: playerId,
       deadline: now() + round.rules.turnSeconds * 1000,
-      scores: addScores(prev?.scores ?? {}, round),
-      round,
+      gift: null,
+      ...payOut(money, round),
     }
   }
 
@@ -155,8 +166,37 @@ export function createHandler({
       prevId: state.id,
       auto,
       deadline: now() + round.rules.turnSeconds * 1000,
-      scores: addScores(state.scores, round),
-      round: auto ? { ...round, version: state.round.version + 1 } : round,
+      gift: null,
+      ...payOut(state.money, auto ? { ...round, version: state.round.version + 1 } : round),
+    }
+  }
+
+  async function addMoney(state: TableState, body: Record<string, unknown>): Promise<TableState> {
+    if (!adminKey) throw new TableError('chua-bat-them-tien', 403)
+    if (typeof body.adminKey !== 'string' || !(await sameSecret(body.adminKey, adminKey))) {
+      throw new TableError('sai-khoa-chu-game', 403)
+    }
+    if (state.round.phase !== 'ket-thuc') throw new TableError('van-chua-xong', 409)
+    const playerId = text(body.playerId, PLAYER_ID)
+    const { amount } = body
+    if (
+      typeof amount !== 'number' ||
+      !Number.isInteger(amount) ||
+      amount < MONEY_STEP ||
+      amount > MAX_GIFT ||
+      amount % MONEY_STEP !== 0
+    ) {
+      throw new TableError('yeu-cau-khong-hop-le')
+    }
+    return {
+      ...state,
+      // Thêm hai lần cùng số tiền là hai bước khác nhau.
+      id: await vault.stateId(state.id, 'them-tien', crypto.randomUUID()),
+      prevId: state.id,
+      auto: false,
+      gift: { playerId, amount },
+      money: { ...state.money, [playerId]: moneyOf(state.money, playerId) + amount },
+      round: { ...state.round, version: state.round.version + 1 },
     }
   }
 
@@ -180,6 +220,8 @@ export function createHandler({
       }
       return commit(await step(state, 'het-gio'), playerId, request)
     }
+
+    if (body.op === 'them-tien') return commit(await addMoney(state, body), playerId, request)
 
     if (own === null) throw new TableError('khong-co-trong-van', 403)
     switch (body.op) {

@@ -3,6 +3,7 @@ import type { Backend } from '../room/connect.ts'
 import { type Member, type Profile } from '../room/lobby.ts'
 import type { RoomSession, RoomSnapshot } from '../room/session.ts'
 import { useRoom, type Bubbles } from '../room/useRoom.ts'
+import { AddMoney, isOwnerDevice } from './AddMoney.tsx'
 import { LobbyControls, TurnControls } from './Controls.tsx'
 import { Invite } from './Invite.tsx'
 import { Menu } from './Menu.tsx'
@@ -125,6 +126,7 @@ function Room({ code, snapshot, bubbles, session, onLeave }: RoomProps) {
             </p>
           )}
           {view && <Scoreboard view={view} snapshot={snapshot} />}
+          {view && isOwnerDevice() && <AddMoney snapshot={snapshot} session={session} />}
           {lobby.claim && (
             <RulesPanel
               rules={lobby.claim.rules}

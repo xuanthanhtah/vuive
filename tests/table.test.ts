@@ -2,10 +2,10 @@ import type { TableView } from '@table/protocol.ts'
 import { playerIdOf, playerIdOfLeaveKey } from '@table/vault.ts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPlayerSecret, leaveKeyFrom, playerIdFrom } from '../src/room/code.ts'
-import { dealerOf, dealRequests, isReady, seatRound } from '../src/room/lobby.ts'
+import { checkStart, dealerOf, dealRequests, isBroke, isReady, readyPlayers, seatRound } from '../src/room/lobby.ts'
 import { prepareNewRoom, RoomSession, type RoomSnapshot } from '../src/room/session.ts'
 import { shouldAccept } from '../src/table/accept.ts'
-import { FakeServer, memoryStore } from './fakeServer.ts'
+import { ADMIN_KEY, FakeServer, memoryStore } from './fakeServer.ts'
 
 const CODE = 'TETVUA'
 
@@ -62,7 +62,7 @@ describe('chơi trong phòng', () => {
     const chi = join('Chi')
     await settle()
     for (const p of [binh, chi]) p.session.toggleReady()
-    chi.session.setBet(50)
+    chi.session.setBet(10_000)
     await settle()
     return [an, binh, chi] as const
   }
@@ -101,12 +101,12 @@ describe('chơi trong phòng', () => {
         expect(ownCards(p)).not.toContain(null)
       }
       await finish(players)
-      const [a, b, c] = players.map((p) => view(p).scores)
+      const [a, b, c] = players.map((p) => view(p).money)
       expect(b).toEqual(a)
       expect(c).toEqual(a)
-      expect(Object.values(a!).reduce((x, y) => x + y, 0)).toBe(0)
+      expect(Object.values(a!).reduce((x, y) => x + y, 0)).toBe(300_000)
     }
-    expect(view(players[0]).players.map((p) => p.bet)).toEqual([10, 50])
+    expect(view(players[0]).players.map((p) => p.bet)).toEqual([5000, 10_000])
   })
 
   it('không máy nào thấy bài úp của người khác, khóa riêng không đi qua kênh chung', async () => {
@@ -173,6 +173,61 @@ describe('chơi trong phòng', () => {
       expect(view(an).dealer.playerId).toBe(dealer.snap.self.id)
       await finish([an, binh, chi])
     }
+  })
+
+  it('một cái một con là chơi được', async () => {
+    const an = join('An', { create: true })
+    await settle()
+    expect(checkStart(an.snap.lobby, null)).toBe('thieu-nguoi')
+    const binh = join('Bình')
+    await settle()
+    binh.session.toggleReady()
+    await settle()
+    expect(checkStart(an.snap.lobby, null)).toBe('du')
+    for (let round = 1; round <= 3; round++) {
+      an.session.startRound()
+      await settle()
+      expect(view(binh).roundNo).toBe(round)
+      expect(view(binh).players).toHaveLength(1)
+      await finish([an, binh])
+    }
+  })
+
+  it('cháy túi thì nghỉ, được chủ game thêm tiền thì chơi lại, chủ phòng vẫn chia được cho người khác', async () => {
+    const players = await room()
+    const [an, binh, chi] = players
+    an.session.setRules({ ...an.snap.lobby.claim!.rules, maxBet: 100_000 })
+    await settle()
+    for (const p of [binh, chi]) p.session.setBet(100_000)
+    let poor: Player | undefined
+    while (!poor) {
+      for (const p of [binh, chi]) if (!isReady(p.snap.self, p.snap.lobby)) p.session.toggleReady()
+      await settle()
+      an.session.startRound()
+      await settle()
+      await finish(players)
+      poor = players.find((p) => view(an).money[p.snap.self.id] === 0)
+    }
+    const id = poor.snap.self.id
+    const rich = players.filter((p) => !isBroke(an.snap.lobby, view(an), p.snap.self.id))
+    expect(readyPlayers(an.snap.lobby, view(an)).map((m) => m.id)).not.toContain(id)
+    if (rich.length === 2) {
+      an.session.startRound()
+      await settle()
+      const { dealer, players: seats, phase } = view(poor)
+      expect([dealer.playerId, ...seats.map((s) => s.playerId)]).not.toContain(id)
+      if (phase !== 'ket-thuc') await finish(rich)
+    }
+
+    expect(await chi.session.addMoney(id, 50_000, 'khoa-sai-khoa-sai')).toBe('sai-khoa-chu-game')
+    const before = view(an).money[id]!
+    expect(await chi.session.addMoney(id, 50_000, ADMIN_KEY)).toBeNull()
+    await settle()
+    for (const p of players) {
+      expect(view(p).money[id]).toBe(before + 50_000)
+      expect(isBroke(p.snap.lobby, view(p), id)).toBe(false)
+    }
+    expect(server.wire.join()).not.toContain(ADMIN_KEY)
   })
 
   it('xin làm cái: chủ phòng đồng ý thì làm cái ván tới và giữ cái', async () => {
@@ -258,7 +313,7 @@ describe('chơi trong phòng', () => {
     const seats = seatRound(an.snap.lobby, [id], an.snap.absent, an.snap.self.id)
     expect(seats.filter((s) => s?.member.id === id)).toHaveLength(1)
     await finish([an, chi])
-    expect(view(an).scores).toHaveProperty(id)
+    expect(view(an).money).toHaveProperty(id)
     expect(an.snap.nameOf(id)).toBe('Bình')
   })
 

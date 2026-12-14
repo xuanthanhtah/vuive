@@ -1,17 +1,19 @@
 import type { RuleConfig } from '@game/rules.ts'
 import { clampBet } from '../room/lobby.ts'
+import { shortMoney } from './text.ts'
 
-const CHIPS = [5, 10, 20, 50, 100, 200, 500]
+const CHIPS = [1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000]
 
 interface BetPickerProps {
   bet: number
   rules: RuleConfig
+  money: number
   onChange(bet: number): void
 }
 
-export function BetPicker({ bet, rules, onChange }: BetPickerProps) {
-  const current = clampBet(bet, rules)
-  const inRange = CHIPS.filter((c) => c >= rules.minBet && c <= rules.maxBet)
+export function BetPicker({ bet, rules, money, onChange }: BetPickerProps) {
+  const current = clampBet(bet, rules, money)
+  const inRange = CHIPS.filter((c) => c >= rules.minBet && c <= Math.min(rules.maxBet, money))
   const options = [...new Set([...inRange, current])].sort((a, b) => a - b).slice(-6)
   return (
     <fieldset className="flex items-center gap-3">
@@ -30,7 +32,7 @@ export function BetPicker({ bet, rules, onChange }: BetPickerProps) {
               onChange={() => onChange(chip)}
               className="sr-only"
             />
-            {chip}
+            {shortMoney(chip)}
           </label>
         ))}
       </div>

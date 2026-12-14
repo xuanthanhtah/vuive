@@ -149,6 +149,24 @@ export class TableClient {
     await this.send(() => this.options.api({ op: 'hanh-dong', room, secret, sealed, action }))
   }
 
+  /** Trả về mã lỗi, null nếu cả phòng đã nhận. */
+  async addMoney(playerId: string, amount: number, adminKey: string): Promise<ApiErrorCode | null> {
+    const sealed = this.current?.sealed
+    if (!sealed) return 'van-chua-xong'
+    const { room, secret, api } = this.options
+    try {
+      const reply = await api({ op: 'them-tien', room, secret, sealed, adminKey, playerId, amount })
+      this.take(reply)
+      // Ván mới vừa mở cùng lúc thì lần thêm này không được tính.
+      const { view } = reply.table
+      const lost = this.current?.view.roundNo !== view.roundNo
+      return lost ? 'van-chua-xong' : null
+    } catch (error) {
+      if (!(error instanceof ApiError)) console.error(error)
+      return error instanceof ApiError ? error.code : 'loi-may-chu'
+    }
+  }
+
   close(): void {
     this.closed = true
     clearTimeout(this.timeoutTimer)
